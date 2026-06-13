@@ -1,0 +1,6 @@
+{
+  "name": "Nacional Sistema Diagnostics",
+  "description": "Herramienta interactiva para diagnosticar, simular y solucionar problemas de conexión a bases de datos de Nacional Sistema en Windows 11.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
