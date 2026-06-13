@@ -54,6 +54,11 @@ export default function App() {
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedCommandId, setCopiedCommandId] = useState<string | null>(null);
 
+  // Dynamic Custom Port Firewall Generator State
+  const [customFixPort, setCustomFixPort] = useState("9000");
+  const [customFixProtocol, setCustomFixProtocol] = useState<"TCP" | "UDP">("TCP");
+  const [customFixName, setCustomFixName] = useState("Nacional Sistema Personalizado");
+
   // Diagnostic inputs / Analyzer states
   const [pastedReport, setPastedReport] = useState("");
   const [isParsingReport, setIsParsingReport] = useState(false);
@@ -409,8 +414,10 @@ Write-Output "--- FIN DE REPORTE ---"
             <Database className="w-6 h-6 animate-pulse" />
           </div>
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-white flex items-center gap-2">
-              Nacional Sistema <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-mono font-medium">Asistente de Red</span>
+            <h1 className="text-xl font-semibold tracking-tight text-white flex items-center flex-wrap gap-2">
+              Nacional Sistema 
+              <span className="text-xs bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-mono font-medium">Asistente de Red</span>
+              <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-0.5 rounded-full font-mono font-semibold" title="Versión actual certificada">v1.2.0</span>
             </h1>
             <p className="text-xs text-slate-400">Auditoría Interactiva & Diagnóstico de Base de Datos para Windows 11</p>
           </div>
@@ -1040,6 +1047,118 @@ Write-Output "--- FIN DE REPORTE ---"
                   <p className="text-xs text-slate-400">
                     Copia y ejecuta estos comandos en tu consola PowerShell de Windows como Administrador (en la PC Servidor o en la máquina local) para solucionar anomalías de Firewall o iniciar servicios rápidamente.
                   </p>
+                </div>
+
+                {/* Dynamic Custom Port Firewall Rule Generator */}
+                <div className="bg-slate-950/30 border border-slate-800 rounded-2xl p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-2 border-b border-slate-800/60 pb-4">
+                    <div>
+                      <h4 className="font-semibold text-white text-base flex items-center gap-2">
+                        <Sparkles className="w-5 h-5 text-yellow-400" />
+                        Generador de Comando para Puerto Personalizado (ej. 9000, 3306, etc.)
+                      </h4>
+                      <p className="text-xs text-slate-400 mt-1">
+                        Escribe el puerto y el protocolo que necesitas abrir en el Firewall de Windows Defender para generar el comando exacto al instante.
+                      </p>
+                    </div>
+                  </div>
+
+                  {/* Port Suggestions from Dynamic list in Tab 1 */}
+                  {ports.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-slate-400 font-mono">Puertos configurados actualmente:</span>
+                      {ports.map((pt) => (
+                        <button
+                          key={pt.port}
+                          onClick={() => {
+                            setCustomFixPort(pt.port.toString());
+                            setCustomFixProtocol(pt.protocol);
+                            setCustomFixName(`Nacional Sistema Puerto ${pt.port}`);
+                          }}
+                          className={`px-2.5 py-1 rounded-md border font-mono transition-all cursor-pointer ${
+                            customFixPort === pt.port.toString()
+                              ? "bg-blue-600/20 border-blue-500 text-blue-300"
+                              : "bg-slate-900 border-slate-800 hover:border-slate-700 text-slate-300"
+                          }`}
+                        >
+                          {pt.port} ({pt.protocol})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Form fields layout */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] text-slate-300 font-medium font-mono uppercase tracking-wider">Número de Puerto</label>
+                      <input
+                        type="number"
+                        min="1"
+                        max="65535"
+                        value={customFixPort}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setCustomFixPort(val);
+                          if (val) {
+                            setCustomFixName(`Nacional Sistema Puerto ${val}`);
+                          }
+                        }}
+                        placeholder="ej. 9000"
+                        className="w-full bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 font-mono focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] text-slate-300 font-medium font-mono uppercase tracking-wider">Protocolo de Red</label>
+                      <select
+                        value={customFixProtocol}
+                        onChange={(e) => setCustomFixProtocol(e.target.value as "TCP" | "UDP")}
+                        className="w-full bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-2 text-sm text-slate-100 font-mono focus:outline-none focus:border-blue-500"
+                      >
+                        <option value="TCP">TCP (Recomendado para BD)</option>
+                        <option value="UDP">UDP</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] text-slate-300 font-medium font-mono uppercase tracking-wider">Nombre de la Regla</label>
+                      <input
+                        type="text"
+                        value={customFixName}
+                        onChange={(e) => setCustomFixName(e.target.value)}
+                        placeholder="ej. Nacional Sistema Puerto 9000"
+                        className="w-full bg-slate-900 border border-slate-700/60 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Output command box */}
+                  <div className="space-y-2">
+                    <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                      <div className="font-mono text-xs text-blue-300 select-all whitespace-pre-wrap break-all flex-1 font-mono">
+                        {`New-NetFirewallRule -DisplayName "${customFixName || 'Nacional Sistema Puerto'}" -Direction Inbound -Protocol ${customFixProtocol} -LocalPort ${customFixPort || '9000'} -Action Allow -Profile Any`}
+                      </div>
+                      <button
+                        onClick={() => handleCopyText(`New-NetFirewallRule -DisplayName "${customFixName || 'Nacional Sistema Puerto'}" -Direction Inbound -Protocol ${customFixProtocol} -LocalPort ${customFixPort || '9000'} -Action Allow -Profile Any`, false, "fCustom")}
+                        className="w-full sm:w-auto px-4 py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                      >
+                        {copiedCommandId === "fCustom" ? (
+                          <>
+                            <Check className="w-4 h-4 text-emerald-300" />
+                            ¡Copiado!
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-4 h-4" />
+                            Copiar Comando
+                          </>
+                        )}
+                      </button>
+                    </div>
+                    <p className="text-[11px] text-slate-400">
+                      💡 <strong>Ejecución rápida:</strong> Haz clic derecho en el botón de Inicio de Windows y pulsa <strong>"Terminal (Administrador)"</strong> o busca "PowerShell" y ábrelo como Administrador. Luego, pega este comando con clic derecho y pulsa Enter.
+                    </p>
+                  </div>
                 </div>
 
                 {/* Firewall scripts grids */}
