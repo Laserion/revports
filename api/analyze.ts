@@ -1,15 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
 
-// Initialize Gemini SDK with telemetry header
-const ai = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      'User-Agent': 'aistudio-build',
-    }
-  }
-});
-
 export default async function handler(req: any, res: any) {
   // CORS support
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -30,10 +20,21 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
+    if (!req.body || typeof req.body !== "object" || Array.isArray(req.body)) {
+      return res.status(400).json({ error: "El cuerpo de la solicitud debe ser JSON válido." });
+    }
+
     const { reportText, customPorts, serverHost } = req.body;
 
-    if (!reportText) {
+    if (typeof reportText !== "string" || !reportText.trim()) {
       return res.status(400).json({ error: "No report text provided to analyze." });
+    }
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        error: "El servicio de análisis no está configurado. Falta GEMINI_API_KEY.",
+      });
     }
 
     const hostContext = serverHost ? `Servidor destino: ${serverHost}` : "";
@@ -74,17 +75,29 @@ export default async function handler(req: any, res: any) {
       Mantén el tono profesional, tranquilizador y sumamente directo. ¡No incluyas explicaciones de bajo nivel innecesarias o jerga robótica!
     `;
 
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build",
+        },
+      },
+    });
+
     const response = await ai.models.generateContent({
       model: "gemini-3.5-flash",
       contents: userPrompt,
     });
 
-    res.json({ analysis: response.text });
-  } catch (error: any) {
+    if (typeof response.text !== "string" || !response.text.trim()) {
+      throw new Error("Gemini devolvió una respuesta vacía.");
+    }
+
+    return res.json({ analysis: response.text });
+  } catch (error: unknown) {
     console.error("Error calling Gemini API on Vercel:", error);
-    res.status(500).json({ 
-      error: "Error interno al analizar los datos con Gemini AI en Vercel.", 
-      details: error.message 
+    return res.status(502).json({
+      error: "Gemini AI no pudo completar el análisis. Intenta nuevamente.",
     });
   }
 }

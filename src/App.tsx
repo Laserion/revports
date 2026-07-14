@@ -39,6 +39,14 @@ const DEFAULT_PORTS: DBPort[] = [
   { port: 5432, protocol: "TCP", description: "Puerto estándar para PostgreSQL", defaultDb: "PostgreSQL" },
 ];
 
+interface AnalyzeResponse {
+  analysis?: unknown;
+  error?: unknown;
+}
+
+const getErrorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "Error desconocido";
+
 export default function App() {
   // Navigation tabs
   const [activeTab, setActiveTab] = useState<"script" | "analyze" | "fixes" | "simulator">("script");
@@ -53,6 +61,7 @@ export default function App() {
   // Copy feedback
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedCommandId, setCopiedCommandId] = useState<string | null>(null);
+  const [clientActionError, setClientActionError] = useState<string | null>(null);
 
   // Dynamic Custom Port Firewall Generator State
   const [customFixPort, setCustomFixPort] = useState("9000");
@@ -151,12 +160,23 @@ Write-Host "---------------------------------------------------------"
 
 # 1. Comprobación de Ping (ICMP)
 Write-Host "Probando Ping (Eco ICMP)..." -NoNewline
-$pingResult = Test-Connection -ComputerName $Server -Count 2 -Quiet
-$pingStatus = if ($pingResult) { "Exitoso" } else { "Fallido (No responde)" }
-if ($pingResult) {
-    Write-Host " [OK] El equipo responde." -ForegroundColor Green
-} else {
-    Write-Host " [FALLIDO] El equipo no responde (o bloquea ping)." -ForegroundColor Red
+$diagnosticErrors = @()
+try {
+    $pingResult = Test-Connection -ComputerName $Server -Count 2 -Quiet -ErrorAction Stop
+    $pingStatus = if ($pingResult) { "Exitoso" } else { "Fallido (No responde)" }
+    if ($pingResult) {
+        Write-Host " [OK] El equipo responde." -ForegroundColor Green
+    } else {
+        Write-Host " [FALLIDO] El equipo no responde (o bloquea ping)." -ForegroundColor Red
+    }
+} catch {
+    $pingResult = $false
+    $pingStatus = "Error durante la comprobación"
+    $diagnosticErrors += [PSCustomObject]@{
+        Stage = "Ping"
+        Message = $_.Exception.Message
+    }
+    Write-Host " [ERROR: $($_.Exception.Message)]" -ForegroundColor Red
 }
 
 # 2. Comprobación Socket TCP para cada puerto
@@ -169,7 +189,7 @@ foreach ($port in $Ports) {
         $connectionTask = $tcpClient.BeginConnect($Server, $port, $null, $null)
         $waitResult = $connectionTask.AsyncWaitHandle.WaitOne(1500, $false) # 1.5 Segundos Timeout
         
-        if ($waitResult -and $tcpClient.Connected) {
+        if ($waitResult) {
             $tcpClient.EndConnect($connectionTask)
             Write-Host " [ABIERTO / DISPONIBLE]" -ForegroundColor Green
             $portResults += [PSCustomObject]@{
@@ -203,17 +223,21 @@ foreach ($port in $Ports) {
 # 3. Comprobar configuraciones locales del Firewall de Windows
 Write-Host "Analizando perfiles de Firewall local..." -NoNewline
 try {
-    $firewallProfiles = Get-NetFirewallProfile -ErrorAction SilentlyContinue | Select-Object Name, Enabled
+    $firewallProfiles = Get-NetFirewallProfile -ErrorAction Stop | Select-Object Name, Enabled
     Write-Host " [OK]" -ForegroundColor Green
 } catch {
     Write-Host " [SIN ACCESO ADMINISTRADOR]" -ForegroundColor Yellow
-    $firewallProfiles = "No se pudieron obtener perfiles de Firewall local (Inicia como Administrador)"
+    $firewallProfiles = @()
+    $diagnosticErrors += [PSCustomObject]@{
+        Stage = "FirewallProfiles"
+        Message = $_.Exception.Message
+    }
 }
 
 # 4. Checkear procesos o servicios de Base de Datos conocidos instalados localmente
 Write-Host "Buscando servicios de base de datos locales activos..." -NoNewline
 try {
-    $matchedServices = Get-Service | Where-Object { 
+    $matchedServices = Get-Service -ErrorAction Stop | Where-Object {
         $_.Name -like "*firebird*" -or 
         $_.Name -like "*mssql*" -or 
         $_.Name -like "*mysql*" -or 
@@ -222,11 +246,25 @@ try {
         $_.DisplayName -like "*mssql*" -or 
         $_.DisplayName -like "*mysql*" -or 
         $_.DisplayName -like "*postgres*"
-    } -ErrorAction SilentlyContinue | Select-Object Name, DisplayName, Status
+    } | Select-Object Name, DisplayName, Status
     Write-Host " [OK] ($($matchedServices.Count) encontrados)" -ForegroundColor Green
 } catch {
     Write-Host " [ERROR / PERMISOS]" -ForegroundColor Yellow
     $matchedServices = @()
+    $diagnosticErrors += [PSCustomObject]@{
+        Stage = "DatabaseServices"
+        Message = $_.Exception.Message
+    }
+}
+
+$osVersion = "No disponible"
+try {
+    $osVersion = (Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).Caption
+} catch {
+    $diagnosticErrors += [PSCustomObject]@{
+        Stage = "OperatingSystem"
+        Message = $_.Exception.Message
+    }
 }
 
 # 5. Generación del reporte structurado en formato legible JSON
@@ -239,10 +277,11 @@ $report = [PSCustomObject]@{
     PortsTested = $portResults
     FirewallProfiles = $firewallProfiles
     LocalDatabaseServices = $matchedServices
+    DiagnosticErrors = $diagnosticErrors
     NacionalSistemaContext = @{
         AppVersion = "Windows 11 Client Connection Auditor"
         LocalMachineName = $env:COMPUTERNAME
-        OsVersion = (Get-WmiObject Win32_OperatingSystem).Caption
+        OsVersion = $osVersion
     }
 }
 
@@ -259,26 +298,46 @@ Write-Output "--- FIN DE REPORTE ---"
   };
 
   // Copy helper
-  const handleCopyText = (text: string, isScript = false, commandId: string | null = null) => {
-    navigator.clipboard.writeText(text);
-    if (isScript) {
-      setCopiedScript(true);
-      setTimeout(() => setCopiedScript(false), 2000);
-    } else if (commandId) {
-      setCopiedCommandId(commandId);
-      setTimeout(() => setCopiedCommandId(null), 1500);
+  const handleCopyText = async (text: string, isScript = false, commandId: string | null = null) => {
+    setClientActionError(null);
+
+    try {
+      await navigator.clipboard.writeText(text);
+      if (isScript) {
+        setCopiedScript(true);
+        setTimeout(() => setCopiedScript(false), 2000);
+      } else if (commandId) {
+        setCopiedCommandId(commandId);
+        setTimeout(() => setCopiedCommandId(null), 1500);
+      }
+    } catch (error: unknown) {
+      console.error("Failed to copy text to the clipboard:", error);
+      setClientActionError(`No se pudo copiar el texto: ${getErrorMessage(error)}`);
     }
   };
 
   // Download .ps1 file
   const handleDownloadScript = () => {
     const element = document.createElement("a");
-    const file = new Blob([generatePowerShellScript()], { type: "text/plain;charset=utf-8" });
-    element.href = URL.createObjectURL(file);
-    element.download = `Diagnóstico_Conexión_${serverHost}.ps1`;
-    document.body.appendChild(element);
-    element.click();
-    document.body.removeChild(element);
+    let objectUrl: string | null = null;
+    setClientActionError(null);
+
+    try {
+      const file = new Blob([generatePowerShellScript()], { type: "text/plain;charset=utf-8" });
+      objectUrl = URL.createObjectURL(file);
+      element.href = objectUrl;
+      element.download = `Diagnóstico_Conexión_${serverHost}.ps1`;
+      document.body.appendChild(element);
+      element.click();
+    } catch (error: unknown) {
+      console.error("Failed to download the PowerShell script:", error);
+      setClientActionError(`No se pudo descargar el script: ${getErrorMessage(error)}`);
+    } finally {
+      element.remove();
+      if (objectUrl) {
+        URL.revokeObjectURL(objectUrl);
+      }
+    }
   };
 
   // Parse pasted reports (supports extracting JSON out of terminal logs or raw JSON text)
@@ -314,7 +373,8 @@ Write-Output "--- FIN DE REPORTE ---"
 
         const data = JSON.parse(cleanJsonText);
         setParsedReportData(data);
-      } catch (err: any) {
+      } catch (error: unknown) {
+        console.error("Failed to parse the diagnostic report:", error);
         setReportParseError(
           "No se pudo descifrar un formato JSON válido en el texto provisto. Asegúrate de copiar el reporte completo incluyendo las llaves { } y pegarlo aquí."
         );
@@ -347,18 +407,37 @@ Write-Output "--- FIN DE REPORTE ---"
         body: JSON.stringify(payload),
       });
 
-      if (!res.ok) {
-        throw new Error("La llamada al servidor de diagnóstico falló. Verifica si tu servidor está corriendo.");
+      let data: AnalyzeResponse;
+      try {
+        data = await res.json() as AnalyzeResponse;
+      } catch (error: unknown) {
+        console.error("Failed to decode the analysis response:", error);
+        throw new Error(
+          res.ok
+            ? "El servidor devolvió una respuesta inválida."
+            : `El servidor de diagnóstico respondió con HTTP ${res.status}.`
+        );
       }
 
-      const data = await res.json();
-      if (data.error) {
+      if (!res.ok) {
+        if (typeof data.error === "string" && data.error.trim()) {
+          throw new Error(data.error);
+        }
+        throw new Error(`El servidor de diagnóstico respondió con HTTP ${res.status}.`);
+      }
+
+      if (typeof data.error === "string" && data.error.trim()) {
         throw new Error(data.error);
       }
 
+      if (typeof data.analysis !== "string" || !data.analysis.trim()) {
+        throw new Error("El servidor no devolvió un análisis válido.");
+      }
+
       setAiAnalysis(data.analysis);
-    } catch (err: any) {
-      setAiError(err.message || "Error al realizar el análisis remoto con Gemini AI");
+    } catch (error: unknown) {
+      console.error("Failed to run the remote Gemini analysis:", error);
+      setAiError(getErrorMessage(error) || "Error al realizar el análisis remoto con Gemini AI");
     } finally {
       setIsAiLoading(false);
     }
@@ -504,6 +583,13 @@ Write-Output "--- FIN DE REPORTE ---"
             4. Simulador Interactivo
           </button>
         </div>
+
+        {clientActionError && (
+          <div role="alert" className="p-4 bg-red-950/40 border border-red-500/30 text-red-300 text-xs rounded-xl flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 flex-shrink-0" />
+            <span>{clientActionError}</span>
+          </div>
+        )}
 
         {/* Tab Contents */}
         <div className="flex-1">

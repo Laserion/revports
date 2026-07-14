@@ -31,19 +31,25 @@ import_dotenv.default.config();
 var app = (0, import_express.default)();
 var PORT = 3e3;
 app.use(import_express.default.json());
-var ai = new import_genai.GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  httpOptions: {
-    headers: {
-      "User-Agent": "aistudio-build"
-    }
+var handleJsonParseError = (error, _req, res, next) => {
+  if (error instanceof SyntaxError && "status" in error && error.status === 400) {
+    res.status(400).json({ error: "El cuerpo de la solicitud contiene JSON inv\xE1lido." });
+    return;
   }
-});
+  next(error);
+};
+app.use(handleJsonParseError);
 app.post("/api/analyze", async (req, res) => {
   try {
-    const { reportText, customPorts, serverHost } = req.body;
-    if (!reportText) {
+    const { reportText, customPorts, serverHost } = req.body ?? {};
+    if (typeof reportText !== "string" || !reportText.trim()) {
       return res.status(400).json({ error: "No report text provided to analyze." });
+    }
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return res.status(503).json({
+        error: "El servicio de an\xE1lisis no est\xE1 configurado. Falta GEMINI_API_KEY."
+      });
     }
     const hostContext = serverHost ? `Servidor destino: ${serverHost}` : "";
     const portsContext = customPorts && Array.isArray(customPorts) ? `Puertos configurados y probados: ${customPorts.join(", ")}` : "";
@@ -79,16 +85,26 @@ app.post("/api/analyze", async (req, res) => {
          
       Mant\xE9n el tono profesional, tranquilizador y sumamente directo. \xA1No incluyas explicaciones de bajo nivel innecesarias o jerga rob\xF3tica!
     `;
+    const ai = new import_genai.GoogleGenAI({
+      apiKey,
+      httpOptions: {
+        headers: {
+          "User-Agent": "aistudio-build"
+        }
+      }
+    });
     const response = await ai.models.generateContent({
       model: "gemini-3.5-flash",
       contents: userPrompt
     });
-    res.json({ analysis: response.text });
+    if (typeof response.text !== "string" || !response.text.trim()) {
+      throw new Error("Gemini devolvi\xF3 una respuesta vac\xEDa.");
+    }
+    return res.json({ analysis: response.text });
   } catch (error) {
     console.error("Error calling Gemini API:", error);
-    res.status(500).json({
-      error: "Error interno al analizar los datos con Gemini AI.",
-      details: error.message
+    return res.status(502).json({
+      error: "Gemini AI no pudo completar el an\xE1lisis. Intenta nuevamente."
     });
   }
 });
@@ -106,9 +122,16 @@ async function setupVite() {
       res.sendFile(import_path.default.join(distPath, "index.html"));
     });
   }
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`Diagnostic Server running on http://localhost:${PORT}`);
   });
+  server.on("error", (error) => {
+    console.error("Diagnostic server failed to start:", error);
+    process.exitCode = 1;
+  });
 }
-setupVite();
+setupVite().catch((error) => {
+  console.error("Failed to configure the application server:", error);
+  process.exitCode = 1;
+});
 //# sourceMappingURL=server.cjs.map
