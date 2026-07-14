@@ -20,9 +20,11 @@ import {
   ArrowRight, 
   Sparkles,
   Layers,
-  Network
+  Network,
+  LucideIcon
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { TabButton, FixCommandCard, SimToggleGroup } from "./components";
 
 // Standard popular ports configuration
 interface DBPort {
@@ -39,9 +41,66 @@ const DEFAULT_PORTS: DBPort[] = [
   { port: 5432, protocol: "TCP", description: "Puerto estándar para PostgreSQL", defaultDb: "PostgreSQL" },
 ];
 
+type TabKey = "script" | "analyze" | "fixes" | "simulator";
+
+const TABS: { key: TabKey; id: string; icon: LucideIcon; label: string }[] = [
+  { key: "script", id: "tab-btn-script", icon: Terminal, label: "1. Generar Código" },
+  { key: "analyze", id: "tab-btn-analyze", icon: Cpu, label: "2. Analizar Resultados" },
+  { key: "fixes", id: "tab-btn-fixes", icon: CheckCircle2, label: "3. Soluciones Directas" },
+  { key: "simulator", id: "tab-btn-simulator", icon: Network, label: "4. Simulador Interactivo" },
+];
+
+// Static PowerShell "quick fix" commands shown in the Solutions tab.
+const FIX_COMMANDS: {
+  id: string;
+  copyId: string;
+  dotColor: string;
+  commandColor: string;
+  title: string;
+  description: string;
+  command: string;
+}[] = [
+  {
+    id: "btn-copy-fix-3050",
+    copyId: "f3050",
+    dotColor: "bg-blue-500",
+    commandColor: "text-blue-300",
+    title: "Habilitar Firewall para Firebird SQL (3050)",
+    description: "Crea una regla excepcional en Windows Defender Firewall para permitir conexiones remotas entrantes a las bases de datos de Nacional Sistema sobre Firebird.",
+    command: `New-NetFirewallRule -DisplayName "Nacional Sistema Firebird IN" -Direction Inbound -Protocol TCP -LocalPort 3050 -Action Allow -Profile Any`,
+  },
+  {
+    id: "btn-copy-fix-1433",
+    copyId: "f1433",
+    dotColor: "bg-emerald-500",
+    commandColor: "text-emerald-300",
+    title: "Habilitar Firewall para SQL Server (1433)",
+    description: "Habilita la entrada TCP del puerto estándar Microsoft SQL Server en redes privadas y públicas en Windows 11.",
+    command: `New-NetFirewallRule -DisplayName "Nacional Sistema SQL Server IN" -Direction Inbound -Protocol TCP -LocalPort 1433 -Action Allow -Profile Any`,
+  },
+  {
+    id: "btn-copy-services-command",
+    copyId: "fSvc",
+    dotColor: "bg-yellow-500",
+    commandColor: "text-yellow-300",
+    title: "Comprobar e Iniciar Servicios de Base de Datos",
+    description: "Verifica el catálogo de servicios de base de datos instalados localmente y los inicia forzadamente si se encuentran detenidos o con fallas.",
+    command: `Get-Service -Name "Firebird*" , "MSSQL*" , "MySQL*" | Start-Service -PassThru`,
+  },
+  {
+    id: "btn-copy-icmp-command",
+    copyId: "fPing",
+    dotColor: "bg-indigo-500",
+    commandColor: "text-indigo-300",
+    title: "Habilitar Respuesta de Ping (Eco ICMPv4)",
+    description: "Si la PC cliente no detecta al servidor por ping, ejecuta esto en la PC Servidor para desbloquear la respuesta ICMP en la red local.",
+    command: `netsh advfirewall firewall add rule name="Permitir ICMPv4 Ping" protocol=icmpv4:8,any dir=in action=allow`,
+  },
+];
+
 export default function App() {
   // Navigation tabs
-  const [activeTab, setActiveTab] = useState<"script" | "analyze" | "fixes" | "simulator">("script");
+  const [activeTab, setActiveTab] = useState<TabKey>("script");
   
   // Custom inputs
   const [serverHost, setServerHost] = useState("localhost");
@@ -452,57 +511,16 @@ Write-Output "--- FIN DE REPORTE ---"
 
         {/* Navigation Tabs */}
         <div className="bg-slate-950/40 p-1 rounded-xl border border-slate-800 flex flex-wrap gap-1">
-          <button
-            id="tab-btn-script"
-            onClick={() => { setActiveTab("script"); }}
-            className={`flex-1 min-w-[130px] font-medium text-xs sm:text-sm py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === "script" 
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-500/15" 
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <Terminal className="w-4 h-4" />
-            1. Generar Código
-          </button>
-          
-          <button
-            id="tab-btn-analyze"
-            onClick={() => { setActiveTab("analyze"); }}
-            className={`flex-1 min-w-[130px] font-medium text-xs sm:text-sm py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === "analyze" 
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-500/15" 
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <Cpu className="w-4 h-4" />
-            2. Analizar Resultados
-          </button>
-
-          <button
-            id="tab-btn-fixes"
-            onClick={() => { setActiveTab("fixes"); }}
-            className={`flex-1 min-w-[130px] font-medium text-xs sm:text-sm py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === "fixes" 
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-500/15" 
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            3. Soluciones Directas
-          </button>
-
-          <button
-            id="tab-btn-simulator"
-            onClick={() => { setActiveTab("simulator"); }}
-            className={`flex-1 min-w-[130px] font-medium text-xs sm:text-sm py-3 px-4 rounded-lg flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === "simulator" 
-                ? "bg-blue-600 text-white shadow-lg shadow-blue-500/15" 
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <Network className="w-4 h-4" />
-            4. Simulador Interactivo
-          </button>
+          {TABS.map((tab) => (
+            <TabButton
+              key={tab.key}
+              id={tab.id}
+              icon={tab.icon}
+              label={tab.label}
+              isActive={activeTab === tab.key}
+              onClick={() => setActiveTab(tab.key)}
+            />
+          ))}
         </div>
 
         {/* Tab Contents */}
@@ -1163,103 +1181,20 @@ Write-Output "--- FIN DE REPORTE ---"
 
                 {/* Firewall scripts grids */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                  
-                  {/* Firebirds fixes custom box */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 flex flex-col justify-between">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-blue-500"></span>
-                        <h4 className="font-semibold text-white text-sm">Habilitar Firewall para Firebird SQL (3050)</h4>
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        Crea una regla excepcional en Windows Defender Firewall para permitir conexiones remotas entrantes a las bases de datos de Nacional Sistema sobre Firebird.
-                      </p>
-                      <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] font-mono whitespace-pre-wrap text-blue-300">
-                        {`New-NetFirewallRule -DisplayName "Nacional Sistema Firebird IN" -Direction Inbound -Protocol TCP -LocalPort 3050 -Action Allow -Profile Any`}
-                      </div>
-                    </div>
-                    <button
-                      id="btn-copy-fix-3050"
-                      onClick={() => handleCopyText(`New-NetFirewallRule -DisplayName "Nacional Sistema Firebird IN" -Direction Inbound -Protocol TCP -LocalPort 3050 -Action Allow -Profile Any`, false, "f3050")}
-                      className="w-full mt-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-700/50 text-white"
-                    >
-                      {copiedCommandId === "f3050" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                      {copiedCommandId === "f3050" ? "¡Comando Copiado!" : "Copiar Comando PowerShell"}
-                    </button>
-                  </div>
-
-                  {/* SQL Server fixes box */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 flex flex-col justify-between">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                        <h4 className="font-semibold text-white text-sm">Habilitar Firewall para SQL Server (1433)</h4>
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        Habilita la entrada TCP del puerto estándar Microsoft SQL Server en redes privadas y públicas en Windows 11.
-                      </p>
-                      <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] font-mono whitespace-pre-wrap text-emerald-300">
-                        {`New-NetFirewallRule -DisplayName "Nacional Sistema SQL Server IN" -Direction Inbound -Protocol TCP -LocalPort 1433 -Action Allow -Profile Any`}
-                      </div>
-                    </div>
-                    <button
-                      id="btn-copy-fix-1433"
-                      onClick={() => handleCopyText(`New-NetFirewallRule -DisplayName "Nacional Sistema SQL Server IN" -Direction Inbound -Protocol TCP -LocalPort 1433 -Action Allow -Profile Any`, false, "f1433")}
-                      className="w-full mt-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-700/50 text-white"
-                    >
-                      {copiedCommandId === "f1433" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                      {copiedCommandId === "f1433" ? "¡Comando Copiado!" : "Copiar Comando PowerShell"}
-                    </button>
-                  </div>
-
-                  {/* Start DB services command console box */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 flex flex-col justify-between">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-yellow-500"></span>
-                        <h4 className="font-semibold text-white text-sm">Comprobar e Iniciar Servicios de Base de Datos</h4>
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        Verifica el catálogo de servicios de base de datos instalados localmente y los inicia forzadamente si se encuentran detenidos o con fallas.
-                      </p>
-                      <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] font-mono whitespace-pre-wrap text-yellow-300">
-                        {`Get-Service -Name "Firebird*" , "MSSQL*" , "MySQL*" | Start-Service -PassThru`}
-                      </div>
-                    </div>
-                    <button
-                      id="btn-copy-services-command"
-                      onClick={() => handleCopyText(`Get-Service -Name "Firebird*" , "MSSQL*" , "MySQL*" | Start-Service -PassThru`, false, "fSvc")}
-                      className="w-full mt-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-700/50 text-white"
-                    >
-                      {copiedCommandId === "fSvc" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                      {copiedCommandId === "fSvc" ? "¡Comando Copiado!" : "Copiar Comando PowerShell"}
-                    </button>
-                  </div>
-
-                  {/* Network ping listener exceptions rule */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4 flex flex-col justify-between">
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2">
-                        <span className="w-2 h-2 rounded-full bg-indigo-500"></span>
-                        <h4 className="font-semibold text-white text-sm">Habilitar Respuesta de Ping (Eco ICMPv4)</h4>
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        Si la PC cliente no detecta al servidor por ping, ejecuta esto en la PC Servidor para desbloquear la respuesta ICMP en la red local.
-                      </p>
-                      <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-[11px] font-mono whitespace-pre-wrap text-indigo-300">
-                        {`netsh advfirewall firewall add rule name="Permitir ICMPv4 Ping" protocol=icmpv4:8,any dir=in action=allow`}
-                      </div>
-                    </div>
-                    <button
-                      id="btn-copy-icmp-command"
-                      onClick={() => handleCopyText(`netsh advfirewall firewall add rule name="Permitir ICMPv4 Ping" protocol=icmpv4:8,any dir=in action=allow`, false, "fPing")}
-                      className="w-full mt-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-slate-700/50 text-white"
-                    >
-                      {copiedCommandId === "fPing" ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-                      {copiedCommandId === "fPing" ? "¡Comando Copiado!" : "Copiar Comando PowerShell"}
-                    </button>
-                  </div>
-
+                  {FIX_COMMANDS.map((fix) => (
+                    <FixCommandCard
+                      key={fix.copyId}
+                      id={fix.id}
+                      dotColor={fix.dotColor}
+                      title={fix.title}
+                      description={fix.description}
+                      command={fix.command}
+                      commandColor={fix.commandColor}
+                      copyId={fix.copyId}
+                      copiedCommandId={copiedCommandId}
+                      onCopy={handleCopyText}
+                    />
+                  ))}
                 </div>
               </motion.div>
             )}
@@ -1286,121 +1221,89 @@ Write-Output "--- FIN DE REPORTE ---"
 
                   <div className="space-y-5">
                     {/* PC Servidor Hardware power state */}
-                    <div className="space-y-2">
-                      <span className="text-xs text-slate-300 font-semibold uppercase font-mono tracking-widest block">1. Estado Físico del Servidor Target:</span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          id="sim-srv-on"
-                          onClick={() => setSimServerStatus("on")}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            simServerStatus === "on" 
-                              ? "bg-emerald-600 border-emerald-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Encendido (Online)
-                        </button>
-                        <button
-                          id="sim-srv-off"
-                          onClick={() => setSimServerStatus("off")}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            simServerStatus === "off" 
-                              ? "bg-red-600 border-red-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Apagado (Offline)
-                        </button>
-                      </div>
-                    </div>
+                    <SimToggleGroup
+                      title="1. Estado Físico del Servidor Target:"
+                      options={[
+                        {
+                          id: "sim-srv-on",
+                          label: "Encendido (Online)",
+                          isActive: simServerStatus === "on",
+                          activeClass: "bg-emerald-600 border-emerald-500 text-white",
+                          onClick: () => setSimServerStatus("on"),
+                        },
+                        {
+                          id: "sim-srv-off",
+                          label: "Apagado (Offline)",
+                          isActive: simServerStatus === "off",
+                          activeClass: "bg-red-600 border-red-500 text-white",
+                          onClick: () => setSimServerStatus("off"),
+                        },
+                      ]}
+                    />
 
                     {/* Firewall State filter state */}
-                    <div className="space-y-2">
-                      <span className="text-xs text-slate-300 font-semibold uppercase font-mono tracking-widest block">2. Firewall Defender de Windows 11:</span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          id="sim-fw-unblocked"
-                          onClick={() => setSimFirewallBlocked(false)}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            !simFirewallBlocked 
-                              ? "bg-emerald-600 border-emerald-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Reglas Abiertas (Permitido)
-                        </button>
-                        <button
-                          id="sim-fw-blocked"
-                          onClick={() => setSimFirewallBlocked(true)}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            simFirewallBlocked 
-                              ? "bg-yellow-600 border-yellow-500 text-white shadow-lg shadow-yellow-500/10" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Puertos Bloqueados
-                        </button>
-                      </div>
-                    </div>
+                    <SimToggleGroup
+                      title="2. Firewall Defender de Windows 11:"
+                      options={[
+                        {
+                          id: "sim-fw-unblocked",
+                          label: "Reglas Abiertas (Permitido)",
+                          isActive: !simFirewallBlocked,
+                          activeClass: "bg-emerald-600 border-emerald-500 text-white",
+                          onClick: () => setSimFirewallBlocked(false),
+                        },
+                        {
+                          id: "sim-fw-blocked",
+                          label: "Puertos Bloqueados",
+                          isActive: simFirewallBlocked,
+                          activeClass: "bg-yellow-600 border-yellow-500 text-white shadow-lg shadow-yellow-500/10",
+                          onClick: () => setSimFirewallBlocked(true),
+                        },
+                      ]}
+                    />
 
                     {/* DB local server service running state */}
-                    <div className="space-y-2">
-                      <span className="text-xs text-slate-300 font-semibold uppercase font-mono tracking-widest block">3. Servicio Motor de Base de Datos:</span>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          id="sim-db-active"
-                          onClick={() => setSimServiceRunning(true)}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            simServiceRunning 
-                              ? "bg-emerald-600 border-emerald-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Iniciado (Proceso Escuchando)
-                        </button>
-                        <button
-                          id="sim-db-stopped"
-                          onClick={() => setSimServiceRunning(false)}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            !simServiceRunning 
-                              ? "bg-red-600 border-red-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Detenido (Servicio Caído)
-                        </button>
-                      </div>
-                    </div>
+                    <SimToggleGroup
+                      title="3. Servicio Motor de Base de Datos:"
+                      options={[
+                        {
+                          id: "sim-db-active",
+                          label: "Iniciado (Proceso Escuchando)",
+                          isActive: simServiceRunning,
+                          activeClass: "bg-emerald-600 border-emerald-500 text-white",
+                          onClick: () => setSimServiceRunning(true),
+                        },
+                        {
+                          id: "sim-db-stopped",
+                          label: "Detenido (Servicio Caído)",
+                          isActive: !simServiceRunning,
+                          activeClass: "bg-red-600 border-red-500 text-white",
+                          onClick: () => setSimServiceRunning(false),
+                        },
+                      ]}
+                    />
 
                     {/* Network type context */}
-                    <div className="space-y-2">
-                      <span className="text-xs text-slate-300 font-semibold uppercase font-mono tracking-widest block">4. Ubicación de la Base de Datos:</span>
-                      <p className="text-[10px] text-slate-400">Si es base de datos local (Misma PC) o servidor remoto sobre red local (LAN):</p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <button
-                          id="sim-net-local"
-                          onClick={() => setSimNetworkType("local")}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            simNetworkType === "local" 
-                              ? "bg-indigo-600 border-indigo-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Local (localhost / 127.0.0.1)
-                        </button>
-                        <button
-                          id="sim-net-remote"
-                          onClick={() => setSimNetworkType("remote")}
-                          className={`py-2 px-3 text-xs font-bold rounded-lg border transition-all cursor-pointer ${
-                            simNetworkType === "remote" 
-                              ? "bg-indigo-600 border-indigo-500 text-white" 
-                              : "bg-slate-900 border-slate-800 text-slate-400 hover:bg-slate-800"
-                          }`}
-                        >
-                          Remoto (Host LAN IP)
-                        </button>
-                      </div>
-                    </div>
+                    <SimToggleGroup
+                      title="4. Ubicación de la Base de Datos:"
+                      helper="Si es base de datos local (Misma PC) o servidor remoto sobre red local (LAN):"
+                      options={[
+                        {
+                          id: "sim-net-local",
+                          label: "Local (localhost / 127.0.0.1)",
+                          isActive: simNetworkType === "local",
+                          activeClass: "bg-indigo-600 border-indigo-500 text-white",
+                          onClick: () => setSimNetworkType("local"),
+                        },
+                        {
+                          id: "sim-net-remote",
+                          label: "Remoto (Host LAN IP)",
+                          isActive: simNetworkType === "remote",
+                          activeClass: "bg-indigo-600 border-indigo-500 text-white",
+                          onClick: () => setSimNetworkType("remote"),
+                        },
+                      ]}
+                    />
 
                   </div>
                 </div>
