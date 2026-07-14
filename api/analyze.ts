@@ -1,4 +1,19 @@
 import { GoogleGenAI } from "@google/genai";
+import { buildDiagnosticPrompt, validateAnalyzeInput } from "../diagnostic";
+
+// Minimal structural request/response shapes used by this handler. Avoids a
+// hard dependency on @vercel/node types while staying free of `any`.
+interface ApiRequest {
+  method?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body: unknown;
+}
+interface ApiResponse {
+  setHeader(name: string, value: string): void;
+  status(code: number): ApiResponse;
+  json(body: unknown): void;
+  end(): void;
+}
 
 // Initialize Gemini SDK with telemetry header
 const ai = new GoogleGenAI({
@@ -10,18 +25,31 @@ const ai = new GoogleGenAI({
   }
 });
 
-export default async function handler(req: any, res: any) {
-  // CORS support
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
-  res.setHeader(
-    'Access-Control-Allow-Headers',
-    'X-CSRF-Token, X-Requested-With, Accept, Accept-Version, Content-Length, Content-MD5, Content-Type, Date, X-Api-Version'
-  );
+// Comma-separated allowlist of origins permitted to call this endpoint from a
+// browser cross-origin. Same-origin requests from the app itself never need
+// CORS headers, so this can stay empty in a standard single-origin deployment.
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);
+
+function applyCors(req: ApiRequest, res: ApiResponse) {
+  const origin = Array.isArray(req.headers.origin)
+    ? req.headers.origin[0]
+    : req.headers.origin;
+  if (origin && ALLOWED_ORIGINS.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+}
+
+export default async function handler(req: ApiRequest, res: ApiResponse) {
+  applyCors(req, res);
 
   if (req.method === 'OPTIONS') {
-    res.status(200).end();
+    res.status(204).end();
     return;
   }
 
@@ -29,62 +57,22 @@ export default async function handler(req: any, res: any) {
     return res.status(405).json({ error: "Method not allowed. Use POST." });
   }
 
+  const validation = validateAnalyzeInput(req.body);
+  if (validation.error || !validation.value) {
+    return res.status(400).json({ error: validation.error });
+  }
+
   try {
-    const { reportText, customPorts, serverHost } = req.body;
-
-    if (!reportText) {
-      return res.status(400).json({ error: "No report text provided to analyze." });
-    }
-
-    const hostContext = serverHost ? `Servidor destino: ${serverHost}` : "";
-    const portsContext = customPorts && Array.isArray(customPorts) 
-      ? `Puertos configurados y probados: ${customPorts.join(", ")}` 
-      : "";
-
-    const userPrompt = `
-      Actúa como un Ingeniero Senior de Infraestructuras y Administrador de Bases de Datos experto en Windows 11.
-      El usuario tiene un sistema llamado "Nacional Sistema" (común en entornos corporativos, de facturación o gestión en Latinoamérica, que suele usar Firebird, SQL Server, MySQL o Postgres) y está experimentando problemas de conexión con su base de datos.
-      
-      Ha ejecutado un script de diagnóstico de red y puertos de Windows PowerShell, y ha obtenido el siguiente reporte de resultados:
-      
-      --- REPORTE DE RESULTADOS ---
-      \${reportText}
-      -----------------------------
-      
-      Información Contextual Adicional:
-      \${hostContext}
-      \${portsContext}
-      
-      Por favor, analiza detalladamente el reporte anterior. Genera un análisis profesional, empático y estructurado en español argentino/neutro legible, enfocado en resolver el problema en Windows 11.
-      
-      Tu respuesta debe organizarse en las siguientes secciones bien delimitadas (usa Markdown clásico para el formato):
-      
-      1. **Diagnóstico Resumido**: Explica en lenguaje humano y comprensible qué significa este resultado, si el servidor está encendido (ping exitoso) y qué puertos están bloqueados o abiertos.
-      
-      2. **Acciones Correctivas Claras (Paso a Paso en Windows 11)**:
-         - Si hay puertos bloqueados, proporciona la regla de Firewall de Windows Defender exacta utilizando comandos de PowerShell listos para copiar y ejecutar como Administrador.
-         - Si el host no responde (ping fallido), explica cómo verificar la IP en red local, habilitar la solicitud de eco ICMP (ping) en el firewall, o comprobar que el equipo servidor esté encendido.
-         - Si se suspecta que el servicio de la base de datos (e.g., Firebird 'Firebird Server', SQL Server 'MSSQLSERVER', MySQL, etc.) está detenido, proporciona los comandos PowerShell para listar y reiniciar el servicio pertinente (ejemplo: 'Get-Service', 'Start-Service').
-         
-      3. **Consideraciones especiales para "Nacional Sistema"**:
-         - Si es Firebird (puerto 3050): mención sobre habilitar el servicio "Firebird Server" y permitir el puerto 3050 en firewall TCP entrante. Menciona que el archivo de base de datos (.fdb) debe tener permisos de escritura.
-         - Si es SQL Server (puerto 1433): mención sobre habilitar protocolos TCP/IP en "SQL Server Configuration Manager".
-         - Si es MySQL / MariaDB (puerto 3306): mención sobre la configuración de "bind-address = 0.0.0.0" en el archivo de configuración (my.ini) para permitir conexiones remotas.
-         
-      Mantén el tono profesional, tranquilizador y sumamente directo. ¡No incluyas explicaciones de bajo nivel innecesarias o jerga robótica!
-    `;
-
     const response = await ai.models.generateContent({
       model: "gemini-3.5-flash",
-      contents: userPrompt,
+      contents: buildDiagnosticPrompt(validation.value),
     });
 
     res.json({ analysis: response.text });
-  } catch (error: any) {
+  } catch (error) {
     console.error("Error calling Gemini API on Vercel:", error);
-    res.status(500).json({ 
-      error: "Error interno al analizar los datos con Gemini AI en Vercel.", 
-      details: error.message 
+    res.status(500).json({
+      error: "Error interno al analizar los datos con Gemini AI en Vercel.",
     });
   }
 }
